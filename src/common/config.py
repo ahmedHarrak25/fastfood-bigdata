@@ -34,3 +34,7 @@ PATH_SILVER_ORDERS_CLEAN = f"{LAKE_ROOT}/silver/orders_clean"
 PATH_SILVER_ORDERS_HISTORY = f"{LAKE_ROOT}/silver/orders_history"
 PATH_GOLD_KPI_CITY_10MIN = f"{LAKE_ROOT}/gold/kpi_city_10min"
 PATH_CHECKPOINTS = f"{LAKE_ROOT}/checkpoints"
+
+# NOTE : les JARs additionnels (Delta, Kafka, GraphFrames, S3A) sont déclarés
+# dans /opt/spark/conf/spark-defaults.conf, généré au build par docker/Dockerfile
+# (source unique) via spark.driver/executor.extraClassPath.

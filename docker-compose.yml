@@ -49,22 +49,28 @@ services:
     restart: "no"
 
   # ----------------------- MinIO (stockage objet S3) --------------------------
+  # Image Bitnami archivee : le logiciel MinIO officiel, tags figes pour la
+  # reproductibilite (l'officiel quay.io exige un compte depuis 2025).
   minio:
-    image: ${MINIO_IMAGE:-quay.io/minio/minio:latest}
+    image: ${MINIO_IMAGE}
     container_name: minio
-    command: server /data --console-address ":9001"
     ports:
       - "9000:9000"   # API S3 (endpoint utilise par Spark)
       - "9001:9001"   # Console web
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+      # Bitnami cree automatiquement ce bucket au demarrage (idempotent).
+      MINIO_DEFAULT_BUCKETS: ${MINIO_BUCKET:-lake}
+      # Le packaging Bitnami ne demarre pas la console web sans cet argument.
+      MINIO_EXTRA_ARGS: --console-address ":9001"
     volumes:
-      - minio_data:/data
+      - minio_data:/bitnami/minio/data
 
   # Conteneur jetable : attend MinIO, cree le bucket lake, liste les buckets.
+  # Utile aussi de demonstrer l'usage du client mc (capture demandee par le PDF).
   minio-init:
-    image: ${MC_IMAGE:-quay.io/minio/mc:latest}
+    image: ${MC_IMAGE}
     container_name: minio-init
     depends_on:
       - minio
@@ -72,14 +78,14 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
       MINIO_BUCKET: ${MINIO_BUCKET:-lake}
-    entrypoint: /bin/sh
+    entrypoint: ["/bin/bash", "-c"]
     command: >
-      -c "echo 'Attente de MinIO...';
-          until mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD >/dev/null 2>&1; do sleep 2; done;
-          echo 'Creation du bucket si necessaire...';
-          mc mb -p local/$$MINIO_BUCKET || true;
-          echo 'Buckets disponibles :';
-          mc ls local"
+      "echo 'Attente de MinIO...';
+       until /opt/bitnami/minio-client/bin/mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD >/dev/null 2>&1; do sleep 2; done;
+       echo 'Creation du bucket si necessaire...';
+       /opt/bitnami/minio-client/bin/mc mb -p local/$$MINIO_BUCKET || true;
+       echo 'Buckets disponibles :';
+       /opt/bitnami/minio-client/bin/mc ls local"
     restart: "no"
 
   # ------------------------- Spark Master (standalone) ------------------------

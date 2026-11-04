@@ -8,7 +8,7 @@ Usage :
 """
 
 from common.config import APP_NAME_PREFIX
-from common.spark import get_spark_session
+from common.spark import get_spark_session, wait_for_executors
 
 
 def main() -> None:
@@ -21,10 +21,12 @@ def main() -> None:
     print(f"Version de Spark   : {spark.version}")
     print(f"Master             : {sc.master}")
     print(f"AppName            : {sc.appName}")
-    print(f"defaultParallelism : {sc.defaultParallelism} coeurs")
 
+    # L'allocation des Executors est asynchrone : on attend activement avant
+    # de lire defaultParallelism (sinon il vaut le minimum 2 avec 0 Executor).
     # getExecutorMemoryStatus renvoie un compte incluant le Driver lui-même.
-    executor_count = sc._jsc.sc().getExecutorMemoryStatus().size()
+    executor_count = wait_for_executors(spark, min_executors=2, timeout_seconds=120)
+    print(f"defaultParallelism : {sc.defaultParallelism} coeurs")
     print(f"Executors (Driver inclus) : {executor_count}")
 
     print("-" * 64)

@@ -114,7 +114,7 @@ docker compose exec jupyter python3 /home/jovyan/src/part1_cluster_check.py
 ## 6. État d'avancement
 
 - [x] Étape 0 — environnement + versions vérifiées (`docs/suivi_decisions.md`)
-- [x] Étape 1 — cluster Docker Compose (vérification en cours)
+- [x] Étape 1 — cluster Docker Compose **vérifié** (2 Workers, topic 3 partitions, bucket `lake`, smoke test 5/5)
 - [ ] Étape 2 — `producer.py` + `restaurants.json`
 - [ ] Partie 2 — Traitement batch SparkCore (RDD)
 - [ ] Partie 3 — Spark SQL et DataFrames

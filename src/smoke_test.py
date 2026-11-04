@@ -11,14 +11,14 @@ Usage :
     docker compose exec jupyter python3 /home/jovyan/src/smoke_test.py
 """
 
-from delta.tables import DeltaTable
-
 from common.config import (
     APP_NAME_PREFIX,
     KAFKA_BOOTSTRAP_SERVERS,
     KAFKA_TOPIC_ORDERS,
 )
-from common.spark import get_spark_session
+from common.spark import get_spark_session, wait_for_executors
+
+from delta.tables import DeltaTable
 
 SMOKE_ROOT = "s3a://lake/_smoke"
 
@@ -26,10 +26,12 @@ SMOKE_ROOT = "s3a://lake/_smoke"
 def check_spark_cluster(spark) -> None:
     """[1] Le Driver est bien connecté au Master standalone avec des Executors."""
     sc = spark.sparkContext
-    executor_count = sc._jsc.sc().getExecutorMemoryStatus().size()
+    executor_count = wait_for_executors(spark, min_executors=2, timeout_seconds=120)
     print(f"[1] Spark {spark.version} sur {sc.master} "
           f"— Executors (Driver inclus) : {executor_count}")
-    assert executor_count >= 2, "Aucun Executor enregistré sur le cluster !"
+    assert executor_count >= 3, (
+        f"Seulement {executor_count} entrée(s) mémoire — les 2 Executors "
+        "standalone ne se sont pas enregistrés dans les 120 s")
 
 
 def check_s3a_parquet(spark) -> None:

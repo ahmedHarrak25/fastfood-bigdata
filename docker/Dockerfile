@@ -8,6 +8,9 @@ ARG SPARK_VERSION=3.5.9
 
 # ------------------------------------------------------------------ spark-base
 FROM apache/spark:${SPARK_VERSION}-python3 AS spark-base
+# Une ARG déclarée avant le premier FROM n'alimente que la clause FROM elle-même :
+# elle doit être re-déclarée ICI pour être utilisée dans les RUN de ce stage.
+ARG SPARK_VERSION=3.5.9
 USER root
 
 ARG HADOOP_AWS_VERSION=3.3.4
@@ -24,6 +27,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl \
 # n'est necessaire au lancement des jobs (fiabilite + reproductibilite).
 # Versions alignees sur le POM parent de Spark 3.5.9 (kafka-clients 3.4.1,
 # commons-pool2 2.11.1) et sur Hadoop 3.3.4 (hadoop-aws + sdk bundle).
+# Les Executors standalone les ont deja dans leur classpath (-cp jars/*) ; le
+# Driver PySpark les recoit via PYSPARK_SUBMIT_ARGS (stage jupyter ci-dessous).
 RUN set -eux; cd /opt/spark/jars; \
     curl -fsSLO "https://repo1.maven.org/maven2/org/apache/spark/spark-sql-kafka-0-10_2.12/${SPARK_VERSION}/spark-sql-kafka-0-10_2.12-${SPARK_VERSION}.jar"; \
     curl -fsSLO "https://repo1.maven.org/maven2/org/apache/spark/spark-token-provider-kafka-0-10_2.12/${SPARK_VERSION}/spark-token-provider-kafka-0-10_2.12-${SPARK_VERSION}.jar"; \
@@ -47,16 +52,25 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3-pip pyt
 
 # Virtualenv : contournement robuste de PEP 668 (EXTERNALLY-MANAGED) quelle que
 # soit la base Ubuntu. Version PySpark STRICTEMENT identique a la JVM (3.5.9).
+# numpy : requis par pyspark.ml, importe par le module Python de GraphFrames.
 RUN python3 -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir \
         "pyspark==${SPARK_VERSION}" \
         "delta-spark==3.2.0" \
-        "jupyterlab==4.2.5"
+        "jupyterlab==4.2.5" \
+        "numpy==1.26.4"
 ENV PATH="/opt/venv/bin:${PATH}"
 
 # Module Python GraphFrames 0.8.3 vendored (PyPI ne propose que la v0.6 de 2018)
 COPY libs/graphframes-python /home/jovyan/libs/graphframes-python
 ENV PYTHONPATH=/home/jovyan/libs/graphframes-python
+
+# En client mode PySpark, SparkSubmit ne peuple le classloader applicatif du
+# Driver qu'avec les jars passes sur la LIGNE DE COMMANDE (--jars), pas avec
+# la conf spark.jars (reservee aux Executors). PYSPARK_SUBMIT_ARGS est lu par
+# pyspark au lancement de la JVM : la liste doit rester identique a celle du
+# spark-defaults.conf (spark.jars) genere plus haut dans ce Dockerfile.
+ENV PYSPARK_SUBMIT_ARGS="--jars /opt/spark/jars/spark-sql-kafka-0-10_2.12-3.5.9.jar,/opt/spark/jars/spark-token-provider-kafka-0-10_2.12-3.5.9.jar,/opt/spark/jars/kafka-clients-3.4.1.jar,/opt/spark/jars/commons-pool2-2.11.1.jar,/opt/spark/jars/hadoop-aws-3.3.4.jar,/opt/spark/jars/aws-java-sdk-bundle-1.12.262.jar,/opt/spark/jars/delta-spark_2.12-3.2.0.jar,/opt/spark/jars/delta-storage-3.2.0.jar,/opt/spark/jars/graphframes-0.8.3-spark3.5-s_2.12.jar pyspark-shell"
 
 WORKDIR /home/jovyan
 EXPOSE 8888 4040
