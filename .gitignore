@@ -1,0 +1,19 @@
+# Données générées (jeu d'essai, sorties locales) : on garde le dossier mais
+# pas son contenu, grâce au placeholder .gitkeep
+data/*
+!data/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Sorties locales éventuelles
+*.log
+
+# Environnements virtuels locaux
+.venv/
+venv/
+
+# OS
+Thumbs.db

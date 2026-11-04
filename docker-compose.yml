@@ -1,0 +1,183 @@
+# =============================================================================
+# Pipeline FastFood.ma — Kafka (KRaft) + Spark standalone + MinIO + Jupyter
+# Cf. cahier des charges section 2.2/2.3 :
+#   producer.py -> Kafka (topic orders, 3 partitions) -> Spark Structured
+#   Streaming -> MinIO (Bronze -> Silver -> Gold)
+# =============================================================================
+name: fastfood
+
+services:
+  # ---------------------------- Kafka (mode KRaft) ----------------------------
+  # Un seul processus combine broker + controller (quorum 1 noeud) : plus de
+  # ZooKeeper, c'est le mode exige par le cahier des charges.
+  kafka:
+    image: ${KAFKA_IMAGE:-apache/kafka:3.7.1}
+    container_name: kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_CLUSTER_ID: 5L6g3nShT-eMCtK--X86sw
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # On desactive la creation implicite de topics : le topic orders doit
+      # avoir EXACTEMENT 3 partitions, creees par kafka-init ci-dessous.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+
+  # Conteneur jetable : attend le broker, cree le topic, affiche sa config.
+  kafka-init:
+    image: ${KAFKA_IMAGE:-apache/kafka:3.7.1}
+    container_name: kafka-init
+    depends_on:
+      - kafka
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      KAFKA_TOPIC_ORDERS: ${KAFKA_TOPIC_ORDERS:-orders}
+      KAFKA_PARTITIONS: ${KAFKA_PARTITIONS:-3}
+    volumes:
+      - ./docker/kafka/init:/opt/init:ro
+    entrypoint: ["/bin/bash", "/opt/init/create-topics.sh"]
+    restart: "no"
+
+  # ----------------------- MinIO (stockage objet S3) --------------------------
+  minio:
+    image: ${MINIO_IMAGE:-quay.io/minio/minio:latest}
+    container_name: minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"   # API S3 (endpoint utilise par Spark)
+      - "9001:9001"   # Console web
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+    volumes:
+      - minio_data:/data
+
+  # Conteneur jetable : attend MinIO, cree le bucket lake, liste les buckets.
+  minio-init:
+    image: ${MC_IMAGE:-quay.io/minio/mc:latest}
+    container_name: minio-init
+    depends_on:
+      - minio
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+      MINIO_BUCKET: ${MINIO_BUCKET:-lake}
+    entrypoint: /bin/sh
+    command: >
+      -c "echo 'Attente de MinIO...';
+          until mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD >/dev/null 2>&1; do sleep 2; done;
+          echo 'Creation du bucket si necessaire...';
+          mc mb -p local/$$MINIO_BUCKET || true;
+          echo 'Buckets disponibles :';
+          mc ls local"
+    restart: "no"
+
+  # ------------------------- Spark Master (standalone) ------------------------
+  spark-master:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: spark-base
+      args:
+        SPARK_VERSION: ${SPARK_VERSION:-3.5.9}
+    image: fastfood-spark:${SPARK_VERSION:-3.5.9}
+    container_name: spark-master
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master",
+              "--host", "spark-master", "--port", "7077", "--webui-port", "8080"]
+    ports:
+      - "8080:8080"   # UI du Master
+      - "7077:7077"   # RPC : les Drivers s'y connectent (spark://spark-master:7077)
+
+  # --------------------------- Spark Worker n°1 -------------------------------
+  spark-worker-1:
+    image: fastfood-spark:${SPARK_VERSION:-3.5.9}
+    container_name: spark-worker-1
+    depends_on:
+      - spark-master
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker",
+              "spark://spark-master:7077"]
+    environment:
+      SPARK_WORKER_CORES: 2
+      SPARK_WORKER_MEMORY: 2g
+      SPARK_WORKER_WEBUI_PORT: 8081
+    ports:
+      - "8081:8081"
+
+  # --------------------------- Spark Worker n°2 -------------------------------
+  spark-worker-2:
+    image: fastfood-spark:${SPARK_VERSION:-3.5.9}
+    container_name: spark-worker-2
+    depends_on:
+      - spark-master
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker",
+              "spark://spark-master:7077"]
+    environment:
+      SPARK_WORKER_CORES: 2
+      SPARK_WORKER_MEMORY: 2g
+      SPARK_WORKER_WEBUI_PORT: 8081
+    ports:
+      - "8082:8081"   # meme port interne, exposé sous 8082 sur l'hote
+
+  # ---------------------- Jupyter (Driver PySpark) ----------------------------
+  jupyter:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: jupyter
+      args:
+        SPARK_VERSION: ${SPARK_VERSION:-3.5.9}
+    image: fastfood-jupyter:${SPARK_VERSION:-3.5.9}
+    container_name: jupyter
+    depends_on:
+      - spark-master
+      - minio
+      - kafka
+    ports:
+      - "8888:8888"   # Jupyter Lab
+      - "4040:4040"   # UI de l'application Spark en cours (DAG, stages)
+    environment:
+      SPARK_MASTER_URL: spark://spark-master:7077
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN:-fastfood-emsi}
+      PYTHONPATH: /home/jovyan/libs/graphframes-python
+    volumes:
+      - ./src:/home/jovyan/src
+      - ./notebooks:/home/jovyan/notebooks
+      - ./producer:/home/jovyan/producer
+      - ./data:/home/jovyan/data
+    command: ["jupyter", "lab", "--ip=0.0.0.0", "--port=8888", "--no-browser", "--allow-root"]
+
+  # --------------- Producteur Kafka (actif uniquement avec le profile) --------
+  # Demarrage : docker compose --profile streaming up -d producer
+  producer:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: producer
+    image: fastfood-producer:latest
+    container_name: producer
+    profiles: ["streaming"]
+    depends_on:
+      - kafka
+      - kafka-init
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+    volumes:
+      - ./producer:/app
+      - ./data:/app/data
+    command: ["python", "/app/producer.py", "--mode", "kafka", "--rate", "20"]
+
+volumes:
+  minio_data:

@@ -1,0 +1,11 @@
+# Réduit le contexte de build : seuls docker/, libs/, producer/ sont nécessaires
+.git
+.gitignore
+.dockerignore
+data
+docs
+notebooks
+src
+tools
+*.md
+**/__pycache__

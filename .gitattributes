@@ -1,0 +1,3 @@
+# Forcer les fins de ligne LF partout : les scripts shell (create-topics.sh)
+# sont exécutés dans des conteneurs Linux, où CRLF provoquerait des erreurs.
+* text=auto eol=lf
