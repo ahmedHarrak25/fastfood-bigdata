@@ -27,3 +27,14 @@ ORDERS_SCHEMA = StructType([
     StructField("courier_id", StringType(), False),
     StructField("event_time", TimestampType(), False),
 ])
+
+# Référentiel statique des restaurants (200 lignes, cf. section 2.1).
+# Latitude/longitude sont des DoubleType : aucune inférence de schéma.
+RESTAURANTS_SCHEMA = StructType([
+    StructField("restaurant_id", StringType(), False),
+    StructField("name", StringType(), False),
+    StructField("city", StringType(), False),
+    StructField("category", StringType(), False),
+    StructField("latitude", DoubleType(), False),
+    StructField("longitude", DoubleType(), False),
+])

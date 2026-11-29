@@ -88,6 +88,22 @@ Exécution de la Partie 1 :
 docker compose exec jupyter python3 /home/jovyan/src/part1_cluster_check.py
 ```
 
+Génération des données et exécution des Parties 2 à 4 (Jalon 1) :
+
+```bash
+docker compose exec jupyter python3 /home/jovyan/producer/producer.py --mode file --n 50000
+docker compose exec jupyter python3 /home/jovyan/src/copy_to_lake.py
+docker compose exec jupyter python3 /home/jovyan/src/part2_rdd_batch.py
+docker compose exec jupyter python3 /home/jovyan/src/part3_spark_sql.py
+docker compose exec jupyter python3 /home/jovyan/src/part4_graphframes.py
+```
+
+Tests du générateur (sur l'hôte, sans Docker) :
+
+```bash
+python -m unittest discover -s tests -v
+```
+
 ## 5. Organisation du dépôt
 
 ```
@@ -97,17 +113,26 @@ docker compose exec jupyter python3 /home/jovyan/src/part1_cluster_check.py
 │   ├── Dockerfile              # multi-stage : spark-base / jupyter / producer
 │   └── kafka/init/create-topics.sh   # création du topic orders (3 partitions)
 ├── libs/graphframes-python/    # module Python GraphFrames 0.8.3 vendored
-├── producer/                   # générateur de commandes (Étape 2)
+├── producer/
+│   ├── producer.py             # générateur de commandes (modes file / kafka)
+│   └── restaurants.json        # référentiel statique (200 restaurants)
 ├── src/
-│   ├── common/                 # config, SparkSession, schémas (partagés)
+│   ├── common/                 # config, SparkSession, schémas, I/O (partagés)
 │   ├── part1_cluster_check.py  # 1 script par partie (exigence du PDF)
+│   ├── part2_rdd_batch.py      # SparkCore / RDD
+│   ├── part3_spark_sql.py      # DataFrames + SQL + Parquet Silver
+│   ├── part4_graphframes.py    # graphes (degrés, PageRank, motifs, AM)
+│   ├── copy_to_lake.py         # copie de l'historique dans bronze/history
 │   └── smoke_test.py           # test de santé de toute la pile
+├── tests/test_producer.py      # conformité du générateur (6 tests)
 ├── notebooks/                  # exploration / soutenance
 ├── data/                       # fichiers générés (non versionnés)
 ├── docs/
 │   ├── screenshots/            # les 8 captures obligatoires
 │   ├── rapport/                # rapport final (10 pages max)
-│   └── suivi_decisions.md      # trace des décisions techniques
+│   ├── suivi_decisions.md      # trace des décisions techniques
+│   ├── synthese_parts_1_4.md   # récapitulatif du Jalon 1
+│   └── GITHUB.md               # procédure de mise en ligne du dépôt
 └── tools/verify_versions.py    # vérification des artefacts externes
 ```
 
@@ -115,13 +140,17 @@ docker compose exec jupyter python3 /home/jovyan/src/part1_cluster_check.py
 
 - [x] Étape 0 — environnement + versions vérifiées (`docs/suivi_decisions.md`)
 - [x] Étape 1 — cluster Docker Compose **vérifié** (2 Workers, topic 3 partitions, bucket `lake`, smoke test 5/5)
-- [ ] Étape 2 — `producer.py` + `restaurants.json`
-- [ ] Partie 2 — Traitement batch SparkCore (RDD)
-- [ ] Partie 3 — Spark SQL et DataFrames
-- [ ] Partie 4 — GraphFrames
+- [x] Étape 2 — `producer.py` + `restaurants.json` (200 lignes, 6 tests de conformité OK)
+- [x] Partie 2 — Traitement batch SparkCore (RDD) : `src/part2_rdd_batch.py`
+- [x] Partie 3 — Spark SQL et DataFrames : `src/part3_spark_sql.py`
+- [x] Partie 4 — GraphFrames : `src/part4_graphframes.py`
+- [ ] Exécution des Parties 2-4 sur le cluster + captures DAG / `explain(True)` / PageRank
 - [ ] Partie 5 — Structured Streaming depuis Kafka
 - [ ] Partie 6 — Pipeline de production Spark-Kafka
-- [ ] Rapport (10 pages) + préparation soutenance
+- [ ] Rapport PDF (10 pages) + préparation soutenance
+- [ ] Dépôt GitHub ; procédure dans `docs/GITHUB.md`
+
+Récapitulatif du Jalon 1 : [`docs/synthese_parts_1_4.md`](docs/synthese_parts_1_4.md).
 
 ## 7. Dépannage (FAQ)
 

@@ -30,10 +30,21 @@ LAKE_ROOT = f"s3a://{LAKE_BUCKET}"
 
 PATH_BRONZE_ORDERS_RAW = f"{LAKE_ROOT}/bronze/orders_raw"
 PATH_BRONZE_HISTORY = f"{LAKE_ROOT}/bronze/history"
+PATH_BRONZE_RESTAURANTS = f"{LAKE_ROOT}/bronze/restaurants"
 PATH_SILVER_ORDERS_CLEAN = f"{LAKE_ROOT}/silver/orders_clean"
-PATH_SILVER_ORDERS_HISTORY = f"{LAKE_ROOT}/silver/orders_history"
+PATH_SILVER_ORDERS_HISTORY = os.environ.get(
+    "SILVER_ORDERS_HISTORY_PATH", f"{LAKE_ROOT}/silver/orders_history")
 PATH_GOLD_KPI_CITY_10MIN = f"{LAKE_ROOT}/gold/kpi_city_10min"
-PATH_CHECKPOINTS = f"{LAKE_ROOT}/checkpoints"
+PATH_CHECKPOINTS = os.environ.get("CHECKPOINTS_PATH", f"{LAKE_ROOT}/checkpoints")
+
+# --- Fichiers locaux générés par producer.py (Étape 2) -----------------------
+# Dans le conteneur Jupyter, ./data est monté sur /home/jovyan/data et
+# ./producer sur /home/jovyan/producer (voir docker-compose.yml). Les chemins
+# peuvent être surchargés par variables d'environnement pour un test local.
+PATH_HISTORY_LOCAL = os.environ.get(
+    "ORDERS_HISTORY_PATH", "/home/jovyan/data/orders_history.jsonl")
+PATH_RESTAURANTS_LOCAL = os.environ.get(
+    "RESTAURANTS_PATH", "/home/jovyan/producer/restaurants.json")
 
 # NOTE : les JARs additionnels (Delta, Kafka, GraphFrames, S3A) sont déclarés
 # dans /opt/spark/conf/spark-defaults.conf, généré au build par docker/Dockerfile
