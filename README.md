@@ -98,6 +98,25 @@ docker compose exec jupyter python3 /home/jovyan/src/part3_spark_sql.py
 docker compose exec jupyter python3 /home/jovyan/src/part4_graphframes.py
 ```
 
+Exécution des Parties 5 et 6 (Jalon 2, streaming) :
+
+```bash
+# Lancer le producteur Kafka (20 evt/s) dans un terminal
+docker compose --profile streaming up -d producer
+
+# Partie 5 : lecture Kafka + console + Bronze brut + watermark
+docker compose exec jupyter python3 /home/jovyan/src/part5_structured_streaming.py
+
+# Partie 6 : dedup + enrichissement + Silver Parquet + Gold Delta + fenetres
+docker compose exec jupyter python3 /home/jovyan/src/part6_production_pipeline.py
+
+# Preuve de reprise (etape 6) : arreter P6 (Ctrl+C), laisser le producteur
+# tourner 2 min, relancer P6 -> reprise au bon offset via checkpoint.
+# Verification consumer groups :
+docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh \
+  --bootstrap-server kafka:9092 --describe --all-groups
+```
+
 Tests du générateur (sur l'hôte, sans Docker) :
 
 ```bash
@@ -122,6 +141,8 @@ python -m unittest discover -s tests -v
 │   ├── part2_rdd_batch.py      # SparkCore / RDD
 │   ├── part3_spark_sql.py      # DataFrames + SQL + Parquet Silver
 │   ├── part4_graphframes.py    # graphes (degrés, PageRank, motifs, AM)
+│   ├── part5_structured_streaming.py  # Kafka -> Structured Streaming -> console/Bronze
+│   ├── part6_production_pipeline.py   # dedup, Silver, Gold Delta, fenetres, reprise
 │   ├── copy_to_lake.py         # copie de l'historique dans bronze/history
 │   └── smoke_test.py           # test de santé de toute la pile
 ├── tests/test_producer.py      # conformité du générateur (6 tests)
@@ -144,9 +165,9 @@ python -m unittest discover -s tests -v
 - [x] Partie 2 — Traitement batch SparkCore (RDD) : `src/part2_rdd_batch.py`
 - [x] Partie 3 — Spark SQL et DataFrames : `src/part3_spark_sql.py`
 - [x] Partie 4 — GraphFrames : `src/part4_graphframes.py`
-- [ ] Exécution des Parties 2-4 sur le cluster + captures DAG / `explain(True)` / PageRank
-- [ ] Partie 5 — Structured Streaming depuis Kafka
-- [ ] Partie 6 — Pipeline de production Spark-Kafka
+- [x] Partie 5 — Structured Streaming depuis Kafka : `src/part5_structured_streaming.py`
+- [x] Partie 6 — Pipeline de production Spark-Kafka : `src/part6_production_pipeline.py`
+- [ ] Exécution des Parties 2-6 sur le cluster + captures (DAG, explain, PageRank, console streaming, DESCRIBE HISTORY, consumer groups)
 - [ ] Rapport PDF (10 pages) + préparation soutenance
 - [ ] Dépôt GitHub ; procédure dans `docs/GITHUB.md`
 
